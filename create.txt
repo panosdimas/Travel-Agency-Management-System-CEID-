@@ -1,0 +1,247 @@
+CREATE TABLE admin(
+adm_AT char(10) NOT NULL,
+adm_type enum('LOGISTICS','ADMINISTRATIVE','ACCOUNTING') NOT NULL,
+adm_diploma varchar(200) DEFAULT NULL,
+PRIMARY KEY(adm_AT),
+FOREIGN KEY(adm_AT) REFERENCES worker(wrk_AT) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE branch(
+br_code int NOT NULL AUTO_INCREMENT,
+br_street varchar(50) NOT NULL,
+br_num int NOT NULL,
+br_city varchar(30) NOT NULL,
+br_manager_AT char(10) DEFAULT NULL,
+PRIMARY KEY(br_code)
+FOREIGN KEY(br_manager_AT) REFERENCES admin(adm_AT) ON DELETE SET NULL ON UPDATE CASCADE
+);
+
+CREATE TABLE customer(
+cust_id int NOT NULL AUTO_INCREMENT,
+cust_name VARCHAR(30) NOT NULL,
+cust_lname VARCHAR(50) NOT NULL,
+cust_email VARCHAR(100) DEFAULT NULL,
+cust_phone VARCHAR(15) DEFAULT NULL,
+cust_address TEXT,
+cust_birth_date DATE DEFAULT NULL,
+PRIMARY KEY(cust_id)
+);
+
+CREATE TABLE destination(
+dst_id int NOT NULL AUTO_INCREMENT,
+dst_name VARCHAR(100) NOT NULL,
+dst_descr TEXT,
+dst_rtype enum('LOCAL','ABROAD') NOT NULL,
+dst_language_code VARCHAR(5) NOT NULL,
+dst_location int DEFAULT NULL,
+PRIMARY KEY(dst_id),
+FOREIGN KEY(dst_location) REFERENCES destination(dst_id) ON DELETE CASCADE ON UPDATE CASCADE,
+FOREIGN KEY(dst_language_code) REFERENCES language_ref(lang_code) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE driver(
+drv_AT CHAR(10) NOT NULL,
+drv_licence enum('A','B','C','D') NOT NULL,
+drv_route enum('LOCAL','ABROAD') NOT NULL,
+drv_experience tinyint DEFAULT '0',
+PRIMARY KEY(drv_AT),
+FOREIGN KEY(drv_AT) REFERENCES worker(wrk_AT) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE event(
+ev_tr_id int NOT NULL,
+ev_start DATETIME NOT NULL,
+ev_end DATETIME NOT NULL,
+ev_descr TEXT,
+PRIMARY KEY(ev_tr_id, ev_start),
+FOREIGN KEY(ev_tr_id) REFERENCES trip(tr_id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE guide(
+gui_AT CHAR(10) NOT NULL,
+gui_cv TEXT,
+PRIMARY KEY(gui_AT),
+FOREIGN KEY(gui_AT) REFERENCES worker(wrk_AT) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE language_ref(
+lang_code VARCHAR(5) NOT NULL,
+lang_name VARCHAR(50) NOT NULL,
+PRIMARY KEY(lang_code)
+);
+
+CREATE TABLE languages(
+lng_gui_AT CHAR(10) NOT NULL,
+lng_language_code VARCHAR(5) NOT NULL,
+PRIMARY KEY(lng_gui_AT, lng_language_code),
+FOREIGN KEY(lng_gui_AT) REFERENCES guide(gui_AT) ON DELETE CASCADE ON UPDATE CASCADE,
+FOREIGN KEY(lng_language_code) REFERENCES language_ref(lang_code) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE manages(
+mng_adm_AT CHAR(10) NOT NULL,
+mng_br_code int NOT NULL,
+PRIMARY KEY(mng_adm_AT, mng_br_code),
+FOREIGN KEY(mng_adm_AT) REFERENCES admin(adm_AT) ON DELETE CASCADE ON UPDATE CASCADE,
+FOREIGN KEY(mng_br_code) REFERENCES branch(br_code) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE phones(
+ph_br_code int NOT NULL,
+ph_number VARCHAR(15) NOT NULL,
+PRIMARY KEY(ph_br_code, ph_number),
+FOREIGN KEY(ph_br_code) REFERENCES branch(br_code) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE reservation(
+res_tr_id int NOT NULL,
+res_seatnum tinyint NOT NULL,
+res_cust_id int NOT NULL,
+res_status enum('PENDING','CONFIRMED','PAID','CANCELLED') DEFAULT 'PENDING',
+res_total_cost decimal(10,2) DEFAULT NULL,
+PRIMARY KEY(res_tr_id, res_seatnum),
+FOREIGN KEY(res_cust_id) REFERENCES customer(cust_id) ON DELETE CASCADE ON UPDATE CASCADE,
+FOREIGN KEY(res_tr_id) REFERENCES trip(tr_id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+
+CREATE TABLE travel_to(
+to_tr_id int NOT NULL,
+to_dst_id int NOT NULL,
+to_arrival DATETIME NOT NULL,
+to_departure DATETIME NOT NULL,
+to_sequence tinyint NOT NULL,
+PRIMARY KEY(to_tr_id, to_dst_id),
+FOREIGN KEY(to_dst_id) REFERENCES destination(dst_id) ON DELETE CASCADE ON UPDATE CASCADE,
+FOREIGN KEY(to_tr_id) REFERENCES trip(tr_id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE trip(
+tr_id int NOT NULL AUTO_INCREMENT,
+tr_departure DATETIME NOT NULL,
+tr_return DATETIME NOT NULL,
+tr_maxseats tinyint NOT NULL,
+tr_cost_adult DECIMAL(10,2) NOT NULL,
+tr_cost_child DECIMAL(10,2) DEFAULT NULL,
+tr_status enum('PLANNED','CONFIRMED','ACTIVE','COMPLETED','CANCELLED') DEFAULT 'PLANNED',
+tr_min_participants tinyint DEFAULT '1',
+tr_br_code int NOT NULL,
+tr_gui_AT CHAR(10) NOT NULL,
+tr_drv_AT CHAR(10) NOT NULL,
+PRIMARY KEY(tr_id),
+FOREIGN KEY(tr_br_code) REFERENCES branch(br_code) ON DELETE CASCADE ON UPDATE CASCADE,
+FOREIGN KEY(tr_gui_AT) REFERENCES guide(gui_AT) ON DELETE CASCADE ON UPDATE CASCADE,
+FOREIGN KEY(tr_drv_AT) REFERENCES driver(drv_AT) ON DELETE CASCADE ON UPDATE CASCADE
+);
+alter table trip
+     add column tr_vehicle_id INT DEFAULT NULL,
+     add constraint trip_vehicle foreign key(tr_vehicle_id) references vehicle(vhl_id) ON DELETE SET NULL ON UPDATE CASCADE;
+alter table trip
+     add column tr_km INT DEFAULT '0';
+
+CREATE TABLE worker(
+wrk_AT CHAR(10) NOT NULL,
+wrk_name VARCHAR(30) NOT NULL,
+wrk_lname VARCHAR(30) NOT NULL,
+wrk_email VARCHAR(100) DEFAULT NULL,
+wrk_salary DECIMAL(10,2) NOT NULL,
+wrk_br_code int NOT NULL,
+PRIMARY KEY(wrk_AT),
+FOREIGN KEY(wrk_br_code) REFERENCES branch(br_code) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+create table vehicle(
+     vhl_id int not null auto_increment,
+     vhl_brand varchar(30) not null,
+     vhl_model varchar(30) not null,
+     vhl_plate varchar(10) not null unique,
+     vhl_seatnum tinyint not null check(vhl_seatnum > 0),
+     vhl_type enum('BUS','MINI-BUS','VAN','CAR') not null,
+     vhl_status enum('AVAILABLE','IN-USE','MAINTENANCE') DEFAULT 'AVAILABLE',
+     vhl_km_count int DEFAULT 0 check(vhl_km_count >= 0),
+     vhl_br_code int not null,
+     primary key(vhl_id),
+     foreign key(vhl_br_code) references branch(br_code) on delete cascade on update cascade
+     );
+alter table vehicle
+     add constraint chk_type_seats CHECK ((vhl_type = 'BUS' AND vhl_seatnum > 20) OR (vhl_type = 'MINI-BUS' AND vhl_seatnum BETWEEN 10 AND 20) OR (vhl_type = 'VAN' AND vhl_seatnum BETWEEN 6 AND 9) OR (vhl_type = 'CAR' AND vhl_seatnum <= 5);
+
+create table stay(
+     stay_id int not null auto_increment,
+     stay_name varchar(50) not null,
+     stay_type enum('HOTEL','MOTEL','RESORT','APARTMENT','ROOMS') not null,
+     stay_stars int,
+     stay_rating decimal(5,2) default 0.00 check(stay_rating BETWEEN 0.00 AND 5.00),
+     stay_status enum('ACTIVE','INACTIVE'),
+     stay_street varchar(30) not null,
+     stay_number varchar(10) not null,
+     stay_city varchar(30) not null,
+     stay_postal_code varchar(10) not null,
+     stay_phone varchar(15) not null,
+     stay_email varchar(100) default null,
+     stay_dst_id int not null,
+     stay_total_rooms int not null,
+     stay_cost_per_night decimal(10,2) not null,
+     primary key(stay_id),
+     foreign key(stay_dst_id) references destination(dst_id),
+     check((stay_type IN('HOTEL','RESORT') AND stay_stars BETWEEN 1 AND 5) OR (stay_type NOT IN('HOTEL','RESORT') AND stay_stars IS NULL))
+     );
+
+create table services(
+     serv_id int auto_increment,
+     serv_name varchar(50) not null unique,
+     primary key(serv_id)
+     );
+insert into services(serv_name) values
+     ('WIFI'),('RESTAURANT/BAR'),('AC'),('AMEA ACCESS');
+
+create table stay_services(
+     stay_id int not null,
+     serv_id int not null,
+     primary key(stay_id, serv_id),
+     foreign key(stay_id) references stay(stay_id),
+     foreign key(serv_id) references services(serv_id)
+     );
+
+create table trip_history(
+     hist_id int auto_increment,
+     tr_id int not null,
+     tr_departure datetime not null,
+     tr_return datetime not null,
+     destinations int not null,
+     total_participants int not null,
+     total_revenue decimal(10,2) not null,
+     primary key(hist_id)
+     );
+
+create table dba(
+     dba_id int not null auto_increment,
+     dba_name varchar(30) not null,
+     start_date datetime not null,
+     end_date datetime,
+     primary key(dba_id)
+     );
+
+create table dba_log(
+     log_id int auto_increment not null,
+     dba_id int not null,
+     action timestamp default current_timestamp,
+     action_descr text,
+     primary key(log_id),
+     foreign key(dba_id) references dba(dba_id) on delete cascade on update cascade
+     );
+
+create table find_stay(
+     find_id int auto_increment,
+     tr_id int not null,
+     stay_id int not null,
+     check_in datetime not null,
+     check_out datetime not null,
+     reserved_rooms int not null,
+     primary key(find_id),
+     foreign key(tr_id) references trip(tr_id) on delete cascade on update cascade,
+     foreign key(stay_id) references stay(stay_id) on delete cascade on update cascade
+     );
+alter table find_stay
+     add column total_nights int default 0,
+     add column total_cost decimal(10,2) default 0.00;

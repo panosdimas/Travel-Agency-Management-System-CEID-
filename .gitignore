@@ -1,0 +1,18 @@
+# Ignore private configuration
+src/config.properties
+config.properties
+
+# Ignore IDE & System files
+.idea/
+*.iml
+.settings/
+.classpath
+.project
+bin/
+out/
+.DS_Store
+
+*.pdf
+Dimakopoulos1108367_Kosmopoulos1112114_Triantafillos1112117_AB/
+# Word temporary files
+~$*

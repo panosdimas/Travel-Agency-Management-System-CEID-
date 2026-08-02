@@ -1,0 +1,244 @@
+Για όλα πρώτα βαζω delimiter $ και στο τελος delimiter ; σε οσα λειπει
+
+create procedure 90000inserts()
+     BEGIN
+     declare i int default 0;
+     declare trip_id int;
+     declare departure datetime;
+     declare returns datetime;
+     declare destination int;
+     declare participants int;
+     declare avg_price decimal(10,2);
+     declare revenue decimal(10,2);
+     START TRANSACTION;
+     WHILE i < 90000 DO
+      SET trip_id = 100000 + i;
+      SET destination = FLOOR(1 + (RAND() * 20));
+      SET departure = DATE_SUB(NOW(), INTERVAL FLOOR(RAND() * 3650) DAY);
+      SET returns = DATE_ADD(departure, INTERVAL FLOOR(3 + (RAND() *12)) DAY);
+      SET participants = FLOOR(10 + (RAND() * 50));
+      SET avg_price = 200 + (RAND() * 50);
+      SET revenue = participants * avg_price;
+      INSERT INTO trip_history(tr_id, tr_departure, tr_return, destinations, total_participants, total_revenue)
+      VALUES
+      (trip_id, departure, returns, destination, participants, revenue);
+      SET i = i + 1;
+     END WHILE;
+     COMMIT;
+     END $
+DELIMITER ;
+
+create procedure AssignVehicle( IN trip_id INT, IN vehicle_id INT, IN current_km INT)
+     BEGIN
+     DECLARE driver_AT CHAR(10);
+     DECLARE driver_licence ENUM('A','B','C','D');
+     DECLARE vhl_depart DATETIME;
+     DECLARE vhl_return DATETIME;
+     DECLARE seats TINYINT;
+     DECLARE status ENUM('AVAILABLE','IN-USE','MAINTENANCE');
+     DECLARE reserved_seats INT;
+     DECLARE epikalipseis INT;
+     DECLARE message VARCHAR(255);
+    
+     UPDATE vehicle SET vhl_km_count = current_Km WHERE vhl_id = vehicle_id;
+
+     SELECT tr_drv_AT, tr_departure, tr_return
+     INTO driver_AT, vhl_depart, vhl_return
+     FROM trip WHERE tr_id = trip_id;
+    
+     SELECT drv_license INTO driver_licence
+     FROM driver WHERE drv_AT = driver_AT;
+    
+     SELECT vhl_seatnum, vhl_status INTO seats, status
+     FROM vehicle WHERE vhl_id = vehicle_id;
+    
+     SELECT COUNT(*) INTO reserved_seats FROM reservation
+     WHERE res_tr_id = trip_id AND res_status != 'CANCELLED';
+     IF seats < reserved_seats THEN
+      SET message = CONCAT('Το όχημα έχει', seats, ' θέσεις αλλά υπάρχουν ', reserved_seats, ' κρατήσεις.');
+      SELECT message AS Result;
+     ELSEIF status != 'AVAILABLE' THEN
+      SET message = CONCAT('Το όχημα δεν είναι διαθέσιμο. Κατάσταση: ', status);
+      SELECT message AS Result;
+     ELSEIF (seats > 9) AND (driver_licence NOT IN ('C','D')) THEN
+      SET message = CONCAT('Ο οδηγός δεν έχει το κατάλληλο δίπλωμα.');
+      SELECT message AS Result;
+     ELSE
+      SELECT COUNT(*) INTO epikalipseis FROM trip
+     WHERE tr_vehicle_id = vehicle_id AND tr_id != trip_id AND tr_status != 'CANCELLED' AND ((tr_departure <= vhl_return) AND (tr_return >= vhl_depart));
+     IF epikalipseis > 0 THEN
+      SET message = CONCAT('Το όχημα είναι ήδη δεσμευμένο σε άλλο ταξίδι αυτή τη περίοδο.');
+      SELECT message AS Result;
+     ELSE
+      START TRANSACTION;
+      UPDATE trip SET tr_vehicle_id = vehicle_id WHERE tr_id = trip_id;
+      UPDATE vehicle SET vhl_status = 'IN-USE' WHERE vhl_id = vehicle_id;
+      COMMIT;
+      SET message = CONCAT('Το όχημα ανατέθηκε στο ταξίδι και η κατάσταση του ενημερώθηκε με επιτυχία.');
+      SELECT message AS Result;
+     END IF;
+     END IF;
+     END $
+
+
+create procedure FindAvailableStay( IN destination_id INT, IN check_in DATETIME, IN check_out DATETIME, IN required_rooms INT, OUT first_stay INT)
+     BEGIN
+     SET first_stay = NULL;
+     SELECT 
+     dt.stay_name AS 'Επωνυμία',
+     dt.stay_type AS 'Τύπος',
+     dt.stay_address AS 'Διεύθυνση',
+     dt.stay_phone AS 'Τηλέφωνο',
+     dt.stay_stars AS 'Αστέρια',
+     dt.stay_rating AS 'Βαθμολογία',
+     dt.stay_cost_per_night AS 'Τιμή/Βράδυ',
+     dt.services_list AS 'Παροχές',
+     dt.calc_free_rooms AS 'Διαθέσιμα Δωμάτια'
+     FROM (
+     SELECT 
+     st.stay_id,
+     st.stay_name,
+     st.stay_type,
+     CONCAT(st.stay_street, ' ', st.stay_number, ', ', st.stay_city) AS stay_address,
+     st.stay_phone,
+     st.stay_stars,
+     st.stay_rating,
+     st.stay_cost_per_night,
+
+     (SELECT GROUP_CONCAT(sv.serv_name SEPARATOR ', ')
+     from stay_services ss
+     join services sv ON ss.serv_id = sv.serv_id WHERE ss.stay_id = st.stay_id) AS services_list,
+     (st.stay_total_rooms - (SELECT COALESCE(SUM(fs.reserved_rooms), 0)
+     from find_stay fs 
+     where fs.stay_id = st.stay_id AND fs.check_in < check_out AND fs.check_out > check_in )) AS calc_free_rooms
+     FROM stay st
+     where st.stay_dst_id = destination_id and st.stay_status = 'ACTIVE') AS dt
+     WHERE dt.calc_free_rooms >= required_rooms
+     order by 
+     dt.stay_cost_per_night ASC,
+     dt.stay_stars DESC,
+     dt.stay_rating DESC;
+
+     select dt.stay_id INTO first_stay
+     from (
+     SELECT 
+     st.stay_id,
+     st.stay_dst_id,
+     st.stay_status,
+     st.stay_total_rooms,
+     st.stay_cost_per_night,
+     st.stay_stars,
+     st.stay_rating,
+     (st.stay_total_rooms - (SELECT COALESCE(SUM(fs.reserved_rooms), 0)
+     FROM find_stay fs
+     WHERE fs.stay_id = st.stay_id
+     AND fs.check_in < check_out 
+     AND fs.check_out > check_in )) AS calc_free_rooms
+     FROM stay st) AS dt
+     WHERE dt.stay_dst_id = destination_id
+     AND dt.stay_status = 'ACTIVE'
+     AND dt.calc_free_rooms >= required_rooms
+     order by
+     dt.stay_cost_per_night ASC,
+     dt.stay_stars DESC,
+     dt.stay_rating DESC
+     LIMIT 1;
+     END $
+
+
+create procedure BookStay(IN trip_id INT)
+     BEGIN
+     DECLARE done INT DEFAULT FALSE;
+     DECLARE destination_id INT;
+     DECLARE checkin DATETIME;
+     DECLARE checkout DATETIME;
+    
+     DECLARE best_stay_id INT;
+     DECLARE rooms_needed INT;
+     DECLARE max_seats TINYINT;
+     DECLARE error_message VARCHAR(255);
+     DECLARE destination_name VARCHAR(100);
+    
+     DECLARE cursor_destinations CURSOR FOR
+     SELECT to_dst_id, to_arrival, to_departure
+     FROM travel_to
+     WHERE to_tr_id = trip_id
+     ORDER BY to_arrival ASC;
+    
+     DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = TRUE;
+     DECLARE EXIT HANDLER FOR SQLEXCEPTION
+     BEGIN
+     SELECT 'Σφάλμα με τη βάση δεδομένων. Η διαδικασία ακυρώθηκε.' AS Error;
+     END ;
+    
+     SELECT tr_maxseats INTO max_seats
+     FROM trip
+     WHERE tr_id = trip_id;
+     SET rooms_needed = CEIL(max_seats / 2);
+     START TRANSACTION;
+     OPEN cursor_destinations;
+     label_loop: LOOP
+     FETCH cursor_destinations INTO destination_id, checkin, checkout;
+     IF done THEN
+     LEAVE label_loop;
+     END IF;
+    
+     SET best_stay_id = NULL;
+     CALL FindAvailableStay(destination_id, checkin, checkout, rooms_needed, best_stay_id);
+     IF best_stay_id IS NULL THEN
+     SELECT dst_name INTO destination_name
+     FROM destination
+     WHERE dst_id = destination_id;
+     ROLLBACK;
+     SET error_message = CONCAT('Δεν βρέθηκε διαθέσιμο κατάλυμα για τον προορισμό ',destination_name, '.');
+     SELECT error_message AS
+     'Αποτέλεσμα Διαδικασίας';
+     LEAVE label_loop;
+     ELSE
+     INSERT INTO find_stay(tr_id, stay_id, check_in, check_out, reserved_rooms)
+     VALUES (trip_id, best_stay_id, checkin, checkout, rooms_needed);
+     END IF;
+     END LOOP;
+     CLOSE cursor_destinations;
+     IF best_stay_id IS NOT NULL THEN
+     COMMIT;
+     SELECT
+     s.stay_name AS 'Κατάλυμα',
+     fs.check_in AS 'Άφιξη',
+     fs.check_out AS 'Αναχώρηση',
+     fs.total_nights AS 'Διανυκτερεύσεις',
+     fs.total_cost AS 'Συνολικό Κόστος'
+     FROM find_stay fs
+     JOIN stay s ON fs.stay_id = s.stay_id
+     WHERE fs.tr_id = trip_id;
+     SELECT SUM(total_cost) AS 'Συνολικό Κόστος Διαμονής Ολόκληρου Ταξιδιού'
+     FROM find_stay
+     WHERE tr_id = trip_id;
+     END IF;
+     END $
+
+
+CREATE INDEX index_sum_revenue ON trip_history (tr_return, total_revenue);
+CREATE PROCEDURE GetRevenueFromDates(
+     IN start_date DATETIME,
+     IN end_date DATETIME )
+     BEGIN
+     DECLARE total DECIMAL(20,2);
+     SELECT IFNULL(SUM(total_revenue), 0) INTO total
+     FROM trip_history
+     WHERE tr_return >= start_date AND tr_return <= end_date;
+     SELECT
+     start_date AS 'Περίοδος Από',
+     end_date AS 'Περίοδος Έως',
+     total AS 'Συνολικά Έσοδα';
+     END $
+
+CREATE INDEX index_destination_data ON trip_history (destinations, tr_departure, tr_return);
+CREATE PROCEDURE GetDestinationData( IN destination_count INT)
+     BEGIN
+     SELECT tr_departure AS 'Ημερομηνία Αναχώρησης',
+     tr_return AS 'Ημερομηνία Επιστροφής'
+     FROM trip_history
+     WHERE destinations = destination_count;
+     END $
+

@@ -1,0 +1,232 @@
+Προφανως πριν από αυτά παντου delimiter $ και μετα στο τελος delimiter ; 
+
+CREATE TRIGGER calculate_night_and_cost
+     BEFORE INSERT ON find_stay
+     FOR EACH ROW
+     BEGIN
+     DECLARE price DECIMAL(10,2);
+     SET NEW.total_nights = DATEDIFF(NEW.check_out, NEW.check_in);
+     SELECT stay_cost_per_night INTO price
+     FROM stay
+     WHERE stay_id = NEW.stay_id;
+    
+     IF price IS NOT NULL THEN
+     SET NEW.total_cost = NEW.total_nights * NEW.reserved_rooms * price;
+     ELSE
+     SET NEW.total_cost = 0;
+     END IF;
+     END $
+
+CREATE TRIGGER update_vehicle_km
+     AFTER UPDATE ON TRIP
+     FOR EACH ROW
+     BEGIN
+    
+     IF NEW.tr_status = 'COMPLETED'
+     AND OLD.tr_status != 'COMPLETED'
+     AND NEW.tr_vehicle_id IS NOT NULL THEN
+     UPDATE vehicle
+     SET vhl_km_count = vhl_km_count + IFNULL(NEW.tr_km, 0),
+     vhl_status = 'AVAILABLE'
+     WHERE vhl_id = NEW.tr_vehicle_id;
+     END IF;
+     END $
+
+CREATE TRIGGER trip_log_insert AFTER INSERT ON trip
+     FOR EACH ROW BEGIN
+     DECLARE id INT;
+     SELECT dba_id INTO id
+     FROM dba
+     WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+     IF id IS NOT NULL THEN
+     INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('INSERT TRIP. ID: ', NEW.tr_id));
+     END IF;
+     END $
+
+CREATE TRIGGER trip_log_update AFTER UPDATE ON trip
+     FOR EACH ROW BEGIN
+     DECLARE id INT;
+     SELECT dba_id INTO id
+     FROM dba
+     WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+     IF id IS NOT NULL THEN
+     INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('UPDATE TRIP. ID: ', NEW.tr_id, ' Status: ', OLD.tr_status, '=>', NEW.tr_status));
+     END IF;
+     END $
+
+CREATE TRIGGER trip_log_delete AFTER DELETE ON trip
+     FOR EACH ROW BEGIN
+     DECLARE id INT;
+     SELECT dba_id INTO id FROM dba
+     WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+     IF id IS NOT NULL THEN
+     INSERT INTO dba_log(dba_id, action_descr) VALUES (id, CONCAT('DELETE TRIP. ID: ', OLD.tr_id));
+     END IF;
+     END $
+
+CREATE TRIGGER vehicle_log_insert AFTER INSERT ON vehicle
+     FOR EACH ROW BEGIN
+     DECLARE id INT;
+     SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+     IF id IS NOT NULL THEN
+     INSERT INTO dba_log(dba_id, action_descr) VALUES(id,CONCAT('INSERT VEHICLE. Plate: ', NEW.vhl_plate));
+     END IF;
+     END $
+
+CREATE TRIGGER vehicle_log_update AFTER UPDATE ON vehicle
+     FOR EACH ROW BEGIN
+     DECLARE id INT;
+     SELECT dba_id INTO id FROM dba
+     WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+     IF id IS NOT NULL THEN
+     INSERT INTO dba_log(dba_id, action_descr) VALUES(id, CONCAT('UPDATE VEHICLE. Plate: ', NEW.vhl_plate, ' Status: ',OLD.vhl_status, '=>', NEW.vhl_status));
+     END IF;
+     END $
+
+CREATE TRIGGER vehicle_log_delete AFTER DELETE ON VEHICLE
+     FOR EACH ROW BEGIN
+     DECLARE id INT;
+     SELECT dba_id INTO id FROM dba
+     WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+     IF id IS NOT NULL THEN
+     INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('DELETE VEHICLE. Plate: ',OLD.vhl_plate));
+     END IF;
+     END $
+
+CREATE TRIGGER stay_log_insert AFTER INSERT ON stay
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('INSERT STAY. Name: ', NEW.stay_name));
+    END IF;
+    END$
+
+CREATE TRIGGER stay_log_update AFTER UPDATE ON stay
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('UPDATE STAY. ID: ', NEW.stay_id));
+    END IF;
+    END$
+
+CREATE TRIGGER stay_log_delete AFTER DELETE ON stay
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('DELETE STAY. Name: ', OLD.stay_name));
+    END IF;
+    END$
+
+CREATE TRIGGER find_stay_log_insert AFTER INSERT ON find_stay
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('INSERT FIND_STAY. Trip: ', NEW.tr_id, ' StayID: ', NEW.stay_id));
+    END IF;
+    END$
+
+CREATE TRIGGER find_stay_log_update AFTER UPDATE ON find_stay
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('UPDATE FIND_STAY. Trip: ', NEW.tr_id));
+    END IF;
+    END$
+
+CREATE TRIGGER find_stay_log_delete AFTER DELETE ON find_stay
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('DELETE FIND_STAY. Trip: ', OLD.tr_id, ' StayID: ', OLD.stay_id));
+    END IF;
+    END$
+
+CREATE TRIGGER reservation_log_insert AFTER INSERT ON reservation
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('INSERT RESERVATION. Trip: ', NEW.res_tr_id, ', Seat: ', NEW.res_seatnum));
+    END IF;
+    END$
+
+CREATE TRIGGER reservation_log_update AFTER UPDATE ON reservation
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('UPDATE RESERVATION. Trip: ', NEW.res_tr_id, ', Seat: ', NEW.res_seatnum));
+    END IF;
+    END$
+
+CREATE TRIGGER reservation_log_delete AFTER DELETE ON reservation
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('DELETE RESERVATION. Trip: ', OLD.res_tr_id, ', Seat: ', OLD.res_seatnum));
+    END IF;
+    END$
+
+CREATE TRIGGER customer_log_insert AFTER INSERT ON customer
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('INSERT CUSTOMER. ID: ', NEW.cust_id, ' ,Name: ', NEW.cust_name));
+    END IF;
+    END$
+
+CREATE TRIGGER customer_log_update AFTER UPDATE ON customer
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('UPDATE CUSTOMER. ID: ', NEW.cust_id, ' ,Name: ',NEW.cust_name));
+    END IF;
+    END$
+
+CREATE TRIGGER customer_log_delete AFTER DELETE ON customer
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('DELETE CUSTOMER. ID: ', OLD.cust_id, ' ,Name: ',OLD.cust_name));
+    END IF;
+    END$
+
+CREATE TRIGGER destination_log_insert AFTER INSERT ON destination
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('INSERT DESTINATION. ID: ', NEW.dst_id));
+    END IF;
+    END$
+
+CREATE TRIGGER destination_log_update AFTER UPDATE ON destination
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('UPDATE DESTINATION. ID: ', NEW.dst_id));
+    END IF;
+    END$
+
+CREATE TRIGGER destination_log_delete AFTER DELETE ON destination
+FOR EACH ROW BEGIN
+    DECLARE id INT;
+    SELECT dba_id INTO id FROM dba WHERE dba_name = SUBSTRING_INDEX(USER(), '@', 1) LIMIT 1;
+    IF id IS NOT NULL THEN
+    INSERT INTO dba_log (dba_id, action_descr) VALUES (id, CONCAT('DELETE DESTINATION. ID: ', OLD.dst_id));
+    END IF;
+    END$
+
+
+
